@@ -188,9 +188,9 @@ public class QuiclimeSession {
     }
 
     private void scheduleAutoRelayFallback() {
-        int waitMs = 20000;
-        try { waitMs = Config.INSTANCE.autoRelayFallbackMs.value(); } catch (Throwable ignored) {}
-        waitMs = Math.max(2000, Math.min(120000, waitMs));
+        int rawWaitMs = 20000;
+        try { rawWaitMs = Config.INSTANCE.autoRelayFallbackMs.value(); } catch (Throwable ignored) {}
+        final int waitMs = Math.max(2000, Math.min(120000, rawWaitMs));
         Thread t = new Thread(() -> {
             try { Thread.sleep(waitMs); } catch (InterruptedException e) { return; }
             if (stopInitiated.get() || relayDelegate != null) return;
