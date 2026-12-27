@@ -14,7 +14,7 @@ public class Config extends ReflectiveConfig {
 
     @Comment("RELAY: fetch the nearest relay from the broker instead of using the hard-coded relay.")
     public final TrackedValue<Boolean> useBroker = this.value(true);
-    @Comment("RELAY: broker endpoint returning {"id","host","port"}.")
+    @Comment("RELAY: broker endpoint returning id, host and port as JSON.")
     public final TrackedValue<String> brokerUrl = this.value("https://broker.e4mc.link/getBestRelay");
     @Comment("RELAY: fallback relay host when the broker is disabled.")
     public final TrackedValue<String> relayHost = this.value("test.e4mc.link");
