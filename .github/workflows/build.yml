@@ -79,6 +79,44 @@ jobs:
             build.log
           if-no-files-found: warn
 
+      - name: Verify jar contents
+        if: steps.gradle.outcome == 'success'
+        shell: bash
+        run: |
+          JAR="dist/e4all-fabric-3.0.0-hybrid.1.jar"
+          echo "### jar 内容校验" > verify.txt
+          echo '' >> verify.txt
+          for pat in 'link/e4all/HostMode.class' 'link/e4all/RelaySession.class' \
+                     'link/e4all/AndroidNatives.class' \
+                     'assets/e4all/natives/android-aarch64/libnetty_quiche.so' \
+                     'assets/e4all/natives/android-arm64-v8a/' \
+                     'fabric.mod.json' 'e4all.mixins.json'; do
+            n=$(unzip -Z1 "$JAR" | grep -c "$pat" || true)
+            echo "- \`$pat\`: $n" >> verify.txt
+          done
+          echo '' >> verify.txt
+          echo '=== fabric.mod.json ===' >> verify.txt
+          unzip -p "$JAR" fabric.mod.json | head -c 1200 >> verify.txt
+          echo '' >> verify.txt
+          for pat in 'link/e4all/HostMode.class' 'link/e4all/RelaySession.class' 'assets/e4all/natives/android-aarch64/libnetty_quiche.so'; do
+            if [ "$(unzip -Z1 "$JAR" | grep -c "$pat" || true)" = "0" ]; then
+              echo "ERROR missing $pat" | tee -a verify.txt
+              exit 1
+            fi
+          done
+          cat verify.txt
+
+      - name: Post verification to issue #1
+        if: steps.gradle.outcome == 'success'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: 1,
+              body: fs.readFileSync('verify.txt','utf8')
+            });
+
       - name: Publish release
         if: steps.gradle.outcome == 'success'
         uses: softprops/action-gh-release@v2
@@ -89,4 +127,6 @@ jobs:
             基于 Synquox/e4all 3.0.0-beta 的双模式改造：恢复 v2.3.0 的经典 QUIC 中继，保留原本 direct-only P2P，房主可用 `/e4all mode <relay|p2p|auto>` 自主选择。
             主 jar 为 `fabric/build/libs` 中不带 `-dev-shadow` / `-sources` / `-modern` 的 remapJar。
             用法与限制见 README_HYBRID.md。
-          files: dist/*
+          files: |
+            dist/e4all-fabric-3.0.0-hybrid.1.jar
+            dist/e4all-fabric-3.0.0-hybrid.1-sources.jar
