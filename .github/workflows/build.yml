@@ -1,0 +1,92 @@
+name: Build e4all hybrid & report
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build Fabric module
+        id: gradle
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          set -o pipefail
+          echo "=== gradle version ===" | tee build.log
+          ./gradlew --version 2>&1 | tee -a build.log
+          echo "=== :fabric:build ===" | tee -a build.log
+          ./gradlew :fabric:build --stacktrace --no-daemon 2>&1 | tee -a build.log
+
+      - name: Collect report
+        if: always()
+        id: collect
+        shell: bash
+        run: |
+          mkdir -p dist
+          find fabric/build/libs -maxdepth 1 -type f -name '*.jar' -exec cp {} dist/ \; 2>/dev/null || true
+          {
+            echo "### e4all hybrid build run #${{ github.run_number }}"
+            echo ''
+            echo "- outcome: **${{ steps.gradle.outcome }}**"
+            echo "- commit: $(git rev-parse --short HEAD)"
+            echo ''
+            echo '=== jars ==='
+            ls -la dist/ 2>/dev/null || true
+            echo ''
+            echo '=== errors (grep) ==='
+            grep -nE 'error:|FAILURE:|What went wrong|Caused by:|Could not resolve|Execution failed|Compilation failed' build.log 2>/dev/null | head -150 || true
+            echo ''
+            echo '=== log tail ==='
+            tail -c 30000 build.log 2>/dev/null || true
+          } > report.txt
+          head -c 60000 report.txt > comment.txt
+          cat report.txt | head -100
+
+      - name: Post log to issue #1
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: 1,
+              body: fs.readFileSync('comment.txt','utf8')
+            });
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e4all-hybrid
+          path: |
+            dist/*.jar
+            build.log
+          if-no-files-found: warn
+
+      - name: Publish release
+        if: steps.gradle.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.0.0-hybrid.1
+          name: e4all hybrid (RELAY / P2P / AUTO)
+          body: |
+            基于 Synquox/e4all 3.0.0-beta 的双模式改造：恢复 v2.3.0 的经典 QUIC 中继，保留原本 direct-only P2P，房主可用 `/e4all mode <relay|p2p|auto>` 自主选择。
+            主 jar 为 `fabric/build/libs` 中不带 `-dev-shadow` / `-sources` / `-modern` 的 remapJar。
+            用法与限制见 README_HYBRID.md。
+          files: dist/*
